@@ -1,0 +1,295 @@
+:root {
+  --ink: #14202b;
+  --paper: #f4efe4;
+  --panel: #fffdf8;
+  --line: #d7cbb8;
+  --accent: #c45c26;
+  --good: #2f6f4e;
+  --bad: #9b2c2c;
+  --muted: #6d6458;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: "IBM Plex Sans", sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 10% 0%, #efe4cf 0, transparent 40%),
+    linear-gradient(180deg, #ece4d4, var(--paper));
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 0.4rem;
+}
+
+.boot {
+  padding: 4rem;
+  text-align: center;
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.kicker {
+  margin: 0;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  color: var(--accent);
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.auth-shell {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  min-height: 100vh;
+}
+
+.auth-brand {
+  padding: 4rem;
+}
+
+.auth-brand h1 {
+  font-size: 3.2rem;
+  line-height: 1;
+  margin: 0.6rem 0 1rem;
+}
+
+.auth-brand ul {
+  padding-left: 1.1rem;
+  color: var(--muted);
+}
+
+.auth-card {
+  margin: auto 3rem auto 0;
+  max-width: 420px;
+  width: 100%;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1.2rem;
+  box-shadow: 8px 10px 0 rgba(20, 32, 43, 0.06);
+}
+
+label {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.8rem;
+  font-size: 0.9rem;
+}
+
+input,
+select {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.65rem 0.75rem;
+  background: #fff;
+}
+
+button {
+  border: 0;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0.7rem 1rem;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.ghost {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+button.danger {
+  color: var(--bad);
+}
+
+button.link {
+  background: none;
+  color: var(--accent);
+  padding: 0;
+  border-radius: 0;
+}
+
+.switch,
+.muted {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.error {
+  color: var(--bad);
+}
+
+.app-shell {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 1.5rem 1.2rem 3rem;
+}
+
+.topbar,
+.who,
+.tabs,
+.row,
+.bar-row,
+.actions {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+}
+
+.topbar {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.tabs {
+  margin-bottom: 1rem;
+}
+
+.tabs button {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid transparent;
+}
+
+.tabs button.active {
+  border-color: var(--ink);
+  background: #fff;
+}
+
+.pill {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  text-transform: uppercase;
+}
+
+.pill.running {
+  color: var(--good);
+  border-color: var(--good);
+}
+
+.pill.stopped {
+  color: var(--muted);
+}
+
+.banner {
+  margin-bottom: 1rem;
+  padding: 0.7rem 1rem;
+  border-radius: 10px;
+}
+
+.banner.ok {
+  background: #e4f0e6;
+}
+
+.banner.bad {
+  background: #f7e2e2;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+
+.span-2 {
+  grid-column: span 2;
+}
+
+.span-3 {
+  grid-column: span 3;
+}
+
+.metric strong {
+  display: block;
+  font-size: 2rem;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 1rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.55rem 0.2rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.92rem;
+}
+
+.bar-row {
+  justify-content: space-between;
+  padding: 0.6rem 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.bar-row small {
+  display: block;
+  color: var(--muted);
+}
+
+.bars {
+  width: 180px;
+}
+
+.meter {
+  height: 8px;
+  background: #efe6d6;
+  border-radius: 99px;
+  overflow: hidden;
+  margin-top: 0.25rem;
+}
+
+.meter div {
+  height: 100%;
+  background: var(--accent);
+}
+
+@media (max-width: 900px) {
+  .auth-shell,
+  .split,
+  .grid {
+    display: block;
+  }
+
+  .auth-card {
+    margin: 1rem;
+    max-width: none;
+  }
+
+  .span-2,
+  .span-3 {
+    grid-column: auto;
+  }
+}

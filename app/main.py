@@ -1,5 +1,5 @@
-
 from fastapi import FastAPI, Depends, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -10,7 +10,7 @@ from app.models import (
     VirtualMachine, SchedulerState
 )
 from app.schemas import (
-    RegisterSchema, LoginSchema,
+    RegisterSchema, LoginSchema, InviteUserSchema,
     NodeSchema, VMSchema
 )
 from app.auth import (
@@ -18,12 +18,23 @@ from app.auth import (
     create_access_token, get_current_user,
     require_roles
 )
-from app.scheduler import select_node
+from app.scheduler import select_node, ALGORITHMS
 
 app = FastAPI(
     title="Mini Cloud Infrastructure API",
     description="Multi-tenant VM and resource management system",
     version="1.0.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 Base.metadata.create_all(bind=engine)
@@ -43,8 +54,56 @@ try:
             )
         )
         db.commit()
+    if db.query(PhysicalNode).count() == 0:
+        db.add_all([
+            PhysicalNode(name="edge-alpha", total_cpu=8, total_ram=16),
+            PhysicalNode(name="core-bravo", total_cpu=12, total_ram=32),
+            PhysicalNode(name="bulk-charlie", total_cpu=16, total_ram=24),
+        ])
+        db.commit()
 finally:
     db.close()
+
+
+def token_payload(user: User, organization_name: str | None = None):
+    return {
+        "access_token": create_access_token({"sub": str(user.id)}),
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "organization_id": user.organization_id,
+            "organization_name": organization_name,
+            "role": user.role,
+        },
+    }
+
+
+def node_usage(db: Session, node: PhysicalNode):
+    used_cpu = db.query(
+        func.coalesce(func.sum(VirtualMachine.cpu), 0)
+    ).filter(
+        VirtualMachine.node_id == node.id,
+        VirtualMachine.status == "running"
+    ).scalar()
+
+    used_ram = db.query(
+        func.coalesce(func.sum(VirtualMachine.ram), 0)
+    ).filter(
+        VirtualMachine.node_id == node.id,
+        VirtualMachine.status == "running"
+    ).scalar()
+
+    return {
+        "id": node.id,
+        "name": node.name,
+        "total_cpu": node.total_cpu,
+        "used_cpu": used_cpu,
+        "free_cpu": node.total_cpu - used_cpu,
+        "total_ram": node.total_ram,
+        "used_ram": used_ram,
+        "free_ram": node.total_ram - used_ram,
+    }
 
 
 @app.get("/")
@@ -77,13 +136,9 @@ def register(data: RegisterSchema, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(user)
 
-        return {
-            "message": "Organization registered successfully",
-            "access_token": create_access_token({
-                "sub": str(user.id)
-            }),
-            "token_type": "bearer"
-        }
+        payload = token_payload(user, organization.name)
+        payload["message"] = "Organization registered successfully"
+        return payload
 
     except IntegrityError:
         db.rollback()
@@ -108,24 +163,79 @@ def login(data: LoginSchema, db: Session = Depends(get_db)):
             detail="Invalid email or password"
         )
 
-    token = create_access_token({
-        "sub": str(user.id)
-    })
+    org = db.query(Organization).filter(
+        Organization.id == user.organization_id
+    ).first()
 
-    return {
-        "access_token": token,
-        "token_type": "bearer"
-    }
+    return token_payload(user, org.name if org else None)
 
 
 @app.get("/auth/me")
-def get_profile(user=Depends(get_current_user)):
+def get_profile(
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user)
+):
+    org = db.query(Organization).filter(
+        Organization.id == user.organization_id
+    ).first()
 
     return {
         "id": user.id,
         "email": user.email,
         "organization_id": user.organization_id,
+        "organization_name": org.name if org else None,
         "role": user.role
+    }
+
+
+@app.get("/users")
+def list_users(
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("admin"))
+):
+    members = db.query(User).filter(
+        User.organization_id == user.organization_id
+    ).order_by(User.id).all()
+
+    return [
+        {
+            "id": member.id,
+            "email": member.email,
+            "role": member.role,
+        }
+        for member in members
+    ]
+
+
+@app.post("/users", status_code=201)
+def invite_user(
+    data: InviteUserSchema,
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("admin"))
+):
+    member = User(
+        email=data.email.lower(),
+        password=hash_password(data.password),
+        organization_id=user.organization_id,
+        role=data.role,
+    )
+    db.add(member)
+
+    try:
+        db.commit()
+        db.refresh(member)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Email already exists"
+        )
+
+    return {
+        "message": "User added to organization",
+        "id": member.id,
+        "email": member.email,
+        "role": member.role,
     }
 
 
@@ -157,7 +267,10 @@ def create_node(
 
     return {
         "message": "Node created successfully",
-        "node_id": node.id
+        "node_id": node.id,
+        "name": node.name,
+        "total_cpu": node.total_cpu,
+        "total_ram": node.total_ram,
     }
 
 
@@ -171,36 +284,7 @@ def get_nodes(
         PhysicalNode.id
     ).all()
 
-    result = []
-
-    for node in nodes:
-
-        used_cpu = db.query(
-            func.coalesce(func.sum(VirtualMachine.cpu), 0)
-        ).filter(
-            VirtualMachine.node_id == node.id,
-            VirtualMachine.status == "running"
-        ).scalar()
-
-        used_ram = db.query(
-            func.coalesce(func.sum(VirtualMachine.ram), 0)
-        ).filter(
-            VirtualMachine.node_id == node.id,
-            VirtualMachine.status == "running"
-        ).scalar()
-
-        result.append({
-            "id": node.id,
-            "name": node.name,
-            "total_cpu": node.total_cpu,
-            "used_cpu": used_cpu,
-            "free_cpu": node.total_cpu - used_cpu,
-            "total_ram": node.total_ram,
-            "used_ram": used_ram,
-            "free_ram": node.total_ram - used_ram
-        })
-
-    return result
+    return [node_usage(db, node) for node in nodes]
 
 
 @app.post("/vms", status_code=201)
@@ -223,34 +307,7 @@ def create_vm(
                 detail="No physical nodes registered"
             )
 
-        node_data = []
-
-        for node in nodes:
-
-            used_cpu = db.query(
-                func.coalesce(func.sum(VirtualMachine.cpu), 0)
-            ).filter(
-                VirtualMachine.node_id == node.id,
-                VirtualMachine.status == "running"
-            ).scalar()
-
-            used_ram = db.query(
-                func.coalesce(func.sum(VirtualMachine.ram), 0)
-            ).filter(
-                VirtualMachine.node_id == node.id,
-                VirtualMachine.status == "running"
-            ).scalar()
-
-            node_data.append({
-                "id": node.id,
-                "name": node.name,
-                "total_cpu": node.total_cpu,
-                "total_ram": node.total_ram,
-                "used_cpu": used_cpu,
-                "used_ram": used_ram,
-                "free_cpu": node.total_cpu - used_cpu,
-                "free_ram": node.total_ram - used_ram
-            })
+        node_data = [node_usage(db, node) for node in nodes]
 
         state = db.query(SchedulerState).filter(
             SchedulerState.id == 1
@@ -306,9 +363,15 @@ def create_vm(
             "status": vm.status
         }
 
-    except Exception:
+    except HTTPException:
         db.rollback()
         raise
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="VM name already exists in this organization"
+        )
 
 
 @app.get("/vms")
@@ -317,20 +380,23 @@ def get_vms(
     user=Depends(get_current_user)
 ):
 
-    vms = db.query(VirtualMachine).filter(
+    vms = db.query(VirtualMachine, PhysicalNode).outerjoin(
+        PhysicalNode, VirtualMachine.node_id == PhysicalNode.id
+    ).filter(
         VirtualMachine.organization_id == user.organization_id
-    ).all()
+    ).order_by(VirtualMachine.id).all()
 
     return [
         {
             "id": vm.id,
             "name": vm.name,
             "node_id": vm.node_id,
+            "node_name": node.name if node else None,
             "cpu": vm.cpu,
             "ram": vm.ram,
             "status": vm.status
         }
-        for vm in vms
+        for vm, node in vms
     ]
 
 
@@ -378,33 +444,7 @@ def start_vm(
         if vm.status == "running":
             return {"message": "VM is already running"}
 
-        node_data = []
-
-        for node in nodes:
-            used_cpu = db.query(
-                func.coalesce(func.sum(VirtualMachine.cpu), 0)
-            ).filter(
-                VirtualMachine.node_id == node.id,
-                VirtualMachine.status == "running"
-            ).scalar()
-
-            used_ram = db.query(
-                func.coalesce(func.sum(VirtualMachine.ram), 0)
-            ).filter(
-                VirtualMachine.node_id == node.id,
-                VirtualMachine.status == "running"
-            ).scalar()
-
-            node_data.append({
-                "id": node.id,
-                "name": node.name,
-                "total_cpu": node.total_cpu,
-                "total_ram": node.total_ram,
-                "used_cpu": used_cpu,
-                "used_ram": used_ram,
-                "free_cpu": node.total_cpu - used_cpu,
-                "free_ram": node.total_ram - used_ram
-            })
+        node_data = [node_usage(db, node) for node in nodes]
 
         selected = select_node(
             node_data, vm.cpu, vm.ram, "least_loaded"
@@ -426,7 +466,7 @@ def start_vm(
             "node": selected["name"]
         }
 
-    except Exception:
+    except HTTPException:
         db.rollback()
         raise
 
@@ -454,12 +494,4 @@ def delete_vm(
 
 @app.get("/scheduler/algorithms")
 def get_algorithms(user=Depends(get_current_user)):
-
-    return {
-        "algorithms": [
-            "first_fit",
-            "best_fit",
-            "least_loaded",
-            "round_robin"
-        ]
-    }
+    return {"algorithms": ALGORITHMS}

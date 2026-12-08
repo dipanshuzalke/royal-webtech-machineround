@@ -1,3 +1,26 @@
+ALGORITHMS = [
+    {
+        "id": "first_fit",
+        "name": "First Fit",
+        "description": "Place the VM on the first node with enough free CPU and RAM.",
+    },
+    {
+        "id": "best_fit",
+        "name": "Best Fit",
+        "description": "Choose the node with the smallest leftover CPU and RAM.",
+    },
+    {
+        "id": "least_loaded",
+        "name": "Least Loaded",
+        "description": "Prefer the node with the lowest current CPU/RAM utilization.",
+    },
+    {
+        "id": "round_robin",
+        "name": "Round Robin",
+        "description": "Rotate across eligible nodes so load is spread over time.",
+    },
+]
+
 
 def select_node(nodes, cpu, ram, algorithm, rotation_index=0):
     eligible = [

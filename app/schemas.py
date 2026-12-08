@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel, EmailStr, Field
 from typing import Literal
 
@@ -14,14 +13,20 @@ class LoginSchema(BaseModel):
     password: str
 
 
+class InviteUserSchema(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8)
+    role: Literal["admin", "operator", "viewer"] = "operator"
+
+
 class NodeSchema(BaseModel):
-    name: str
+    name: str = Field(min_length=2, max_length=100)
     total_cpu: int = Field(gt=0)
     total_ram: int = Field(gt=0)
 
 
 class VMSchema(BaseModel):
-    name: str
+    name: str = Field(min_length=2, max_length=100)
     cpu: int = Field(gt=0)
     ram: int = Field(gt=0)
 
